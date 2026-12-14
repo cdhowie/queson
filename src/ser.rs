@@ -86,6 +86,18 @@ impl<'py> Iterator for SequenceIterator<'py> {
 /// it does not contain valid JSON.  Specify `validate=False` to skip
 /// validation.
 ///
+/// Never bypass validation with untrusted input.  Disabling validation can
+/// cause the output of serialization to be invalid JSON.  It can also change
+/// the structure of the document in ways you may not intend, such as by adding
+/// new keys to an object or closing the structure being serialized early.  For
+/// example:
+///
+/// * A fragment of `b'"a","bar":"b"'` as a dict value will serialize as the
+///   string `"a"` but also add a `"bar"` key to the dict.
+/// * A fragment of `b'"a"],["b"'` serialized as a list item underneath another
+///   list will serialize as the string `"a"` but also insert a new list into
+///   the parent list, where the following items will be placed.
+///
 /// `depth_limit` specifies how deep the structure can be if validation is
 /// enabled.  If provided and the given structure exceeds the depth limit during
 /// validation, an error will be immediately raised.
