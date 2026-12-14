@@ -1,4 +1,4 @@
-from typing import Any, Callable, Optional, Union, IO, TextIO
+from typing import Any, Callable, Optional, Union, IO, TextIO, final
 
 def load(
     file: IO,
@@ -43,11 +43,14 @@ def dumps(
     check_circular: bool = True,
 ) -> str: ...
 
+@final
 class Fragment:
-    def __init__(
-        self,
-        content: bytes,
+    def __new__(
+        cls,
+        bytes: bytes,
         *,
         validate: bool = True,
         depth_limit: Optional[int] = None,
-    ) -> None: ...
+    ) -> "Fragment": ...
+
+__all__ = ['loads', 'load', 'loadb', 'dumps', 'dumpb', 'dump', 'Fragment']
