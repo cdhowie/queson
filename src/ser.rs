@@ -32,6 +32,14 @@ enum ThunkContinuation<'py> {
     SerializingSequence(SequenceIterator<'py>),
     /// In-progress dict serialization.
     SerializingDict(SafeBoundDictIterator<'py>),
+    /// A value that was obtained from the object hook finished being
+    /// serialized.  The original value given to the hook needs to be removed
+    /// from the "seen" set.
+    ///
+    /// The `Bound` held is purely to keep the target object alive.  It's never
+    /// read, which is why it's marked with `#[expect(dead_code)]`.  See the
+    /// comment in any_to_json for an explanation.
+    HookReplaced(#[expect(dead_code)] Bound<'py, PyAny>),
     Done,
 }
 
@@ -133,47 +141,45 @@ impl<'py> State<'py> {
     }
 }
 
-/// Serialize the given value to the buffer.
+/// Serialize the given value to the buffer, possibly via an object hook.
 #[inline(always)]
-fn any_to_json<'py>(state: &mut State<'py>, value: &Bound<'py, PyAny>) -> ThunkResult<'py, PyErr> {
-    // This function initially called any_to_json_native twice, once right away
-    // and once in a match that handled the UnsupportedType case.  This
-    // prevented the optimizer from inlining any_to_json_native.
-    //
-    // Restructuring this as a loop looks like it would be slower due to the
-    // added conditionals and jumps, but improves average serialization
-    // performance by around 10% in benchmarks.
+fn any_to_json<'py>(
+    state: &mut State<'py>,
+    value: &Bound<'py, PyAny>,
+    hook_allowed: bool,
+) -> ThunkResult<'py, PyErr> {
+    // Try serializing the object first.
+    let r = any_to_json_native(state, value);
 
-    // This apparent no-op shortens the lifetime of the value reference so we
-    // can rebind it in the loop to a local.
-    let mut value = value;
-    let mut owned_value;
+    // If it's not a supported type, we have an object hook, and we are allowed
+    // to use an object hook, use it to transform the value.
+    let hook = match (&r, state.object_hook) {
+        (ThunkResult::Err(AnyToJsonNativeError::UnsupportedType(_)), Some(h)) if hook_allowed => h,
+        _ => return r.map_err(Into::into),
+    };
 
-    // Copying this Option instead of using a separate bool flag to check if
-    // we've tried the hook already improves performance a bit.
-    let mut object_hook = state.object_hook;
+    thunk_try!(state.push_object(value));
+    let replacement = thunk_try!(hook.call1((value,)));
 
-    loop {
-        let r = any_to_json_native(state, value);
-
-        if let Some(hook) = object_hook
-            && matches!(
-                r,
-                ThunkResult::Err(AnyToJsonNativeError::UnsupportedType(_))
-            )
-        {
-            thunk_try!(state.push_object(value));
-
-            owned_value = thunk_try!(hook.call1((value,)));
-            value = &owned_value;
-
-            state.pop_object();
-
-            object_hook = None;
-        } else {
-            break r.map_err(|e| e.into());
-        }
-    }
+    // Return a thunk that will serialize the replacement value.  The
+    // continuation will be checked by into_json, and if it's HookReplaced then
+    // when we're called again, hook_allowed will be false, preventing the hook
+    // from being called twice for the same value.
+    ThunkResult::Thunk(Thunk {
+        item: replacement,
+        // HookReplaced stores the original value to keep it alive.  We replaced
+        // it with another value, but it still needs to be in the "seen" set,
+        // and the state tracks seen objects by pointer value.  Object hooks are
+        // a special case where the normal code flow is not guaranteed to keep
+        // the seen object alive (we hold strong references to objects being
+        // serialized, but nothing is guaranteed to hold the value originally
+        // passed to the object hook because an object hook could discard it,
+        // causing it to be freed), so keeping a reference in the thunk
+        // continuation is required.  Not doing this could allow the object's
+        // address to be reused, causing a false "cycle detected" error if a new
+        // object at the same memory location is serialized.
+        continuation: ThunkContinuation::HookReplaced(value.clone()),
+    })
 }
 
 /// Errors that can occur in [`any_to_json_native`].
@@ -571,9 +577,13 @@ pub fn into_json<'py>(
             ThunkResult::Err(e) => return Err(e),
 
             ThunkResult::Thunk(op) => {
+                // Object hooks aren't allowed to be called again on values they
+                // just returned (e.g. if the hook returns a value that can't be
+                // serialized, either).
+                let hook_allowed = !matches!(op.continuation, ThunkContinuation::HookReplaced(_));
                 stack.push(op.continuation);
 
-                any_to_json(&mut state, &op.item)
+                any_to_json(&mut state, &op.item, hook_allowed)
             }
 
             ThunkResult::Ok(()) => match stack.pop().unwrap() {
@@ -582,6 +592,11 @@ pub fn into_json<'py>(
                 }
 
                 ThunkContinuation::SerializingDict(iter) => continue_dict_to_json(&mut state, iter),
+
+                ThunkContinuation::HookReplaced(_) => {
+                    state.pop_object();
+                    ThunkResult::Ok(())
+                }
 
                 ThunkContinuation::Done => break,
             },

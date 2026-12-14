@@ -95,6 +95,30 @@ def test_benchmark_testfiles() -> None:
             except Exception as e:
                 raise RuntimeError(f"test case {file.name} failed") from e
 
+class HookCalledTooOften(Exception):
+    pass
+
+def bounded_hook(hook: typing.Callable[[typing.Any], typing.Any], limit: int = 1000) -> typing.Callable[[typing.Any], typing.Any]:
+    """
+    Wraps an object hook so that it raises HookCalledTooOften after being
+    called `limit` times.
+
+    Without cycle detection through object hooks, the cycle tests below would
+    never terminate.  This turns that failure mode into a test failure.
+    """
+    calls = 0
+
+    def wrapper(v: typing.Any) -> typing.Any:
+        nonlocal calls
+        calls += 1
+
+        if calls > limit:
+            raise HookCalledTooOften()
+
+        return hook(v)
+
+    return wrapper
+
 class CustomValue:
     def __init__(self, value: typing.Any) -> None:
         self.value = value
@@ -222,3 +246,86 @@ def test_specific_depth_limit() -> None:
         queson.loadb(source, depth_limit=15)
 
     queson.loadb(source, depth_limit=16)
+
+class Node:
+    def __init__(self) -> None:
+        self.other: typing.Any = None
+
+def test_circular_through_objecthook() -> None:
+    # The hook returns a new dict on every call, so the cycle passes through a
+    # different container each time and only the hooked object repeats.
+    node = Node()
+    node.other = node
+
+    with pytest.raises(ValueError, match='cycle'):
+        queson.dumpb(node, object_hook=bounded_hook(lambda v: {'other': v.other}))
+
+def test_circular_through_objecthook_wrapping_input() -> None:
+    with pytest.raises(ValueError, match='cycle'):
+        queson.dumpb(CustomValue(42), object_hook=bounded_hook(lambda v: [v]))
+
+def test_circular_through_objecthook_indirect() -> None:
+    a = Node()
+    b = Node()
+    a.other = b
+    b.other = a
+
+    with pytest.raises(ValueError, match='cycle'):
+        queson.dumpb([a], object_hook=bounded_hook(lambda v: {'other': v.other}))
+
+def test_objecthook_shared_value_is_not_circular() -> None:
+    # The same hooked object appearing several times without a cycle must not
+    # be reported as a cycle.
+    shared = CustomValue(42)
+
+    result = queson.dumpb(
+        [shared, {'a': shared}, [shared]],
+        object_hook=bounded_hook(lambda v: {'value': v.value}),
+    )
+
+    assert queson.loadb(result) == [{'value': 42}, {'a': {'value': 42}}, [{'value': 42}]]
+
+def test_objecthook_not_applied_to_own_result() -> None:
+    hook = bounded_hook(lambda v: CustomValue(v.value + 1), limit=10)
+
+    with pytest.raises(ValueError, match='cannot serialize'):
+        queson.dumpb(CustomValue(42), object_hook=hook)
+
+def test_objecthook_discarding_original_is_not_circular() -> None:
+    # The serializer tracks seen objects by address.  Here the hook drops the
+    # last other reference to the original value, then a new object of the
+    # same type (and therefore likely the same address, if the original were
+    # freed) is hooked while the original's replacement is still being
+    # serialized.  This must not be reported as a cycle.
+    #
+    # Whether the freed address is actually reused depends on allocator state,
+    # so repeat the scenario.  A correct implementation keeps the original
+    # alive and can never fail here; repetition only increases the chance of
+    # catching a broken one.
+    class Victim:
+        pass
+
+    class Trigger:
+        pass
+
+    for _ in range(100):
+        parent: list[typing.Any] = [Victim()]
+        first = True
+
+        def hook(v: typing.Any) -> typing.Any:
+            nonlocal first
+
+            if isinstance(v, Victim):
+                if first:
+                    first = False
+                    parent.clear()
+                    return [Trigger()]
+
+                return 'victim'
+
+            if isinstance(v, Trigger):
+                return [Victim()]
+
+            return v
+
+        assert queson.loadb(queson.dumpb(parent, object_hook=bounded_hook(hook))) == [[['victim']]]
