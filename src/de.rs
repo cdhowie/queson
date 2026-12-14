@@ -734,12 +734,6 @@ fn parse_unicode_escape<T>(b: &mut &[u8]) -> Result<u16, ParseError<T>> {
 
     let hex = str::from_utf8(&b[0..4]).map_err(|_| ParseError::InvalidUtf8)?;
 
-    if hex.len() != 4 {
-        // If the length is not 4 then there was at least one non-ASCII
-        // character, so they can't all be hex digits.
-        return Err(ParseError::InvalidStringEscape);
-    }
-
     b.skip_n(4);
 
     // from_str_radix accepts a leading '+', but this is invalid JSON.  It
