@@ -139,12 +139,16 @@ impl AddressStack {
     /// Returns `true` if the address was added or `false` if the stack contains
     /// it.
     pub fn push(&mut self, addr: usize) -> bool {
-        // Threshold determined by benchmarks.  It's the point at which the set
-        // lookup becomes faster than a linear search of the vec.
-        const SET_THRESHOLD: usize = 512;
+        // Threshold determined by benchmarks.  It's roughly the point at which
+        // the set lookup becomes faster than a linear search of the vec.  The
+        // exact cutoff depends on the hash function used and may depend on
+        // hardware, so this threshold may not be perfectly optimal in all
+        // cases, but is hopefully good enough.  Run benchmarks again if the
+        // hash function changes.
+        const SET_THRESHOLD: usize = 384;
 
         let exists = match &mut self.set {
-            Some(set) => set.contains(&addr),
+            Some(set) => !set.insert(addr),
             None => self.stack.contains(&addr),
         };
 
@@ -156,10 +160,6 @@ impl AddressStack {
 
         if self.set.is_none() && self.stack.len() == SET_THRESHOLD {
             self.set = Some(self.stack.iter().copied().collect());
-        } else if let Some(set) = &mut self.set {
-            let added = set.insert(addr);
-
-            debug_assert!(added, "pushed address already present in set");
         }
 
         true
