@@ -1,6 +1,7 @@
 use pyo3::prelude::*;
 
 mod de;
+mod ext;
 #[cfg(all(feature = "pymem-alloc", not(windows), not(test)))]
 mod pymem;
 mod ser;

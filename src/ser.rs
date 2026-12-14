@@ -1,16 +1,20 @@
 use std::num::NonZeroUsize;
 
 use pyo3::{
-    exceptions::PyValueError,
+    exceptions::{PyRuntimeError, PyValueError},
     ffi::PyLong_Type,
     prelude::*,
     types::{
         PyBool, PyBytes, PyDict, PyFloat, PyFunction, PyInt, PyList, PyString, PyTuple, PyType,
-        iter::{BoundDictIterator, BoundListIterator, BoundTupleIterator},
+        iter::{BoundListIterator, BoundTupleIterator},
     },
 };
 
-use crate::{simd::str_find_special_byte, thunk_try};
+use crate::{
+    ext::{PyDictExt, SafeBoundDictIterator},
+    simd::str_find_special_byte,
+    thunk_try,
+};
 
 type ThunkResult<'py, E> = crate::thunk::ThunkResult<(), E, Thunk<'py>>;
 
@@ -27,7 +31,7 @@ enum ThunkContinuation<'py> {
     /// In-progress sequence serialization.
     SerializingSequence(SequenceIterator<'py>),
     /// In-progress dict serialization.
-    SerializingDict(BoundDictIterator<'py>),
+    SerializingDict(SafeBoundDictIterator<'py>),
     Done,
 }
 
@@ -497,7 +501,7 @@ fn write_dict_key<'py>(state: &mut State<'py>, key: &Bound<'py, PyAny>) -> PyRes
 fn dict_to_json<'py>(state: &mut State<'py>, dict: &Bound<'py, PyDict>) -> ThunkResult<'py, PyErr> {
     state.buffer.push(b'{');
 
-    let mut items = dict.iter();
+    let mut items = dict.iter_safe();
 
     match items.next() {
         None => {
@@ -506,7 +510,9 @@ fn dict_to_json<'py>(state: &mut State<'py>, dict: &Bound<'py, PyDict>) -> Thunk
             ThunkResult::Ok(())
         }
 
-        Some((key, value)) => {
+        Some(Err(e)) => ThunkResult::Err(PyRuntimeError::new_err(e.to_string())),
+
+        Some(Ok((key, value))) => {
             thunk_try!(write_dict_key(state, &key));
             ThunkResult::Thunk(Thunk {
                 item: value,
@@ -519,7 +525,7 @@ fn dict_to_json<'py>(state: &mut State<'py>, dict: &Bound<'py, PyDict>) -> Thunk
 /// Continue serializing a dict.
 fn continue_dict_to_json<'py>(
     state: &mut State<'py>,
-    mut items: BoundDictIterator<'py>,
+    mut items: SafeBoundDictIterator<'py>,
 ) -> ThunkResult<'py, PyErr> {
     match items.next() {
         None => {
@@ -528,7 +534,9 @@ fn continue_dict_to_json<'py>(
             ThunkResult::Ok(())
         }
 
-        Some((key, value)) => {
+        Some(Err(e)) => ThunkResult::Err(PyRuntimeError::new_err(e.to_string())),
+
+        Some(Ok((key, value))) => {
             state.buffer.push(b',');
             thunk_try!(write_dict_key(state, &key));
             ThunkResult::Thunk(Thunk {
