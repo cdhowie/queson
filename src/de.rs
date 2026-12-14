@@ -742,6 +742,13 @@ fn parse_unicode_escape<T>(b: &mut &[u8]) -> Result<u16, ParseError<T>> {
 
     b.skip_n(4);
 
+    // from_str_radix accepts a leading '+', but this is invalid JSON.  It
+    // accepts no other non-digit characters, so we only have to check this
+    // specific case.
+    if hex.as_bytes()[0] == b'+' {
+        return Err(ParseError::InvalidStringEscape);
+    }
+
     u16::from_str_radix(hex, 16).map_err(|_| ParseError::InvalidStringEscape)
 }
 

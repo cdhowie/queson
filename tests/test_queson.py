@@ -329,3 +329,28 @@ def test_objecthook_discarding_original_is_not_circular() -> None:
             return v
 
         assert queson.loadb(queson.dumpb(parent, object_hook=bounded_hook(hook))) == [[['victim']]]
+
+# A \u escape must be followed by exactly four hex digits.  Rust's
+# u16::from_str_radix accepts a leading '+', which caused "\u+041" to be
+# accepted as "A".  Other parsers reject it, so accepting it (including when
+# validating a Fragment, which is then emitted verbatim) creates a parser
+# differential.
+@pytest.mark.parametrize('source', [
+    b'"\\u+041"',
+    b'"\\u+0e9"',
+    b'["x\\u+041y"]',
+    b'{"\\u+041": 1}',
+])
+def test_unicode_escape_rejects_sign(source: bytes) -> None:
+    with pytest.raises(ValueError):
+        queson.loadb(source)
+
+    with pytest.raises(ValueError):
+        queson.loads(source.decode())
+
+    with pytest.raises(ValueError):
+        queson.Fragment(source)
+
+def test_unicode_escape_accepts_hex_digits() -> None:
+    assert queson.loadb(b'["\\u0041", "\\u00e9", "\\u00E9", "\\ud83d\\ude00"]') == ['A', 'é', 'é', '\U0001f600']
+    queson.Fragment(b'"\\u0041\\u00e9\\ud83d\\ude00"')
