@@ -98,9 +98,10 @@ impl<'py> Iterator for SequenceIterator<'py> {
 ///   list will serialize as the string `"a"` but also insert a new list into
 ///   the parent list, where the following items will be placed.
 ///
-/// `depth_limit` specifies how deep the structure can be if validation is
-/// enabled.  If provided and the given structure exceeds the depth limit during
-/// validation, an error will be immediately raised.
+/// `depth_limit` is an optional positive integer that specifies how deep the
+/// structure can be if validation is enabled.  If provided and the given
+/// structure exceeds the depth limit during validation, an error will be
+/// immediately raised.
 #[pyclass(frozen)]
 pub struct Fragment(Py<PyBytes>);
 

@@ -30,15 +30,15 @@ mod queson {
     /// deserialized object graph.  This can be used to handle deserializing
     /// custom types.
     ///
-    /// `depth_limit` specifies how deep the deserialized structure can be.  If
-    /// provided and the given structure exceeds the depth limit, an error will
-    /// be immediately raised.  Note that queson uses a heap-based stack when
-    /// deserializing, which allows arbitrarily-deep structures to be
-    /// deserialized without a stack overflow.  However, very deep structures
-    /// will still cause a large number of Python objects to be allocated and
-    /// can therefore take an unreasonable amount of time to fully deserialize,
-    /// which may be a denial-of-service attack vector if the input is
-    /// untrusted.
+    /// `depth_limit` is an optional positive integer that specifies how deep
+    /// the deserialized structure can be.  If provided and the given structure
+    /// exceeds the depth limit, an error will be immediately raised.  Note that
+    /// queson uses a heap-based stack when deserializing, which allows
+    /// arbitrarily-deep structures to be deserialized without a stack overflow.
+    /// However, very deep structures will still cause a large number of Python
+    /// objects to be allocated and can therefore take an unreasonable amount of
+    /// time to fully deserialize, which may be a denial-of-service attack
+    /// vector if the input is untrusted.
     #[pyfunction]
     #[pyo3(signature = (json, *, object_hook = None, depth_limit = None))]
     fn loads<'py>(
@@ -69,15 +69,15 @@ mod queson {
     /// deserialized object graph.  This can be used to handle deserializing
     /// custom types.
     ///
-    /// `depth_limit` specifies how deep the deserialized structure can be.  If
-    /// provided and the given structure exceeds the depth limit, an error will
-    /// be immediately raised.  Note that queson uses a heap-based stack when
-    /// deserializing, which allows arbitrarily-deep structures to be
-    /// deserialized without a stack overflow.  However, very deep structures
-    /// will still cause a large number of Python objects to be allocated and
-    /// can therefore take an unreasonable amount of time to fully deserialize,
-    /// which may be a denial-of-service attack vector if the input is
-    /// untrusted.
+    /// `depth_limit` is an optional positive integer that specifies how deep
+    /// the deserialized structure can be.  If provided and the given structure
+    /// exceeds the depth limit, an error will be immediately raised.  Note that
+    /// queson uses a heap-based stack when deserializing, which allows
+    /// arbitrarily-deep structures to be deserialized without a stack overflow.
+    /// However, very deep structures will still cause a large number of Python
+    /// objects to be allocated and can therefore take an unreasonable amount of
+    /// time to fully deserialize, which may be a denial-of-service attack
+    /// vector if the input is untrusted.
     #[pyfunction]
     #[pyo3(signature = (file, *, object_hook = None, depth_limit = None))]
     fn load<'py>(
@@ -104,15 +104,15 @@ mod queson {
     /// deserialized object graph.  This can be used to handle deserializing
     /// custom types.
     ///
-    /// `depth_limit` specifies how deep the deserialized structure can be.  If
-    /// provided and the given structure exceeds the depth limit, an error will
-    /// be immediately raised.  Note that queson uses a heap-based stack when
-    /// deserializing, which allows arbitrarily-deep structures to be
-    /// deserialized without a stack overflow.  However, very deep structures
-    /// will still cause a large number of Python objects to be allocated and
-    /// can therefore take an unreasonable amount of time to fully deserialize,
-    /// which may be a denial-of-service attack vector if the input is
-    /// untrusted.
+    /// `depth_limit` is an optional positive integer that specifies how deep
+    /// the deserialized structure can be.  If provided and the given structure
+    /// exceeds the depth limit, an error will be immediately raised.  Note that
+    /// queson uses a heap-based stack when deserializing, which allows
+    /// arbitrarily-deep structures to be deserialized without a stack overflow.
+    /// However, very deep structures will still cause a large number of Python
+    /// objects to be allocated and can therefore take an unreasonable amount of
+    /// time to fully deserialize, which may be a denial-of-service attack
+    /// vector if the input is untrusted.
     #[pyfunction]
     #[pyo3(signature = (json, *, object_hook = None, depth_limit = None))]
     fn loadb<'py>(
