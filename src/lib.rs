@@ -13,17 +13,19 @@ mod queson {
     use pyo3::{
         exceptions::PyTypeError,
         prelude::*,
-        types::{PyBytes, PyFunction, PyString},
+        types::{PyBytes, PyString},
     };
+
+    use crate::ext::BorrowedCallable;
 
     /// Deserialize a JSON-encoded value.
     ///
     /// This function accepts either `bytes` or `str`.  A `bytes` will be more
     /// efficient, as a `str` will be UTF-8 encoded first.
     ///
-    /// `object_hook` can be set to a function.  Whenever a JSON object has been
-    /// fully deserialized, this function will be called with the resulting
-    /// `dict` as its only parameter.  The return value of the function (which
+    /// `object_hook` can be set to a callable.  Whenever a JSON object has been
+    /// fully deserialized, this callable will be called with the resulting
+    /// `dict` as its only parameter.  The return value of the callable (which
     /// may be the `dict`) will be substituted for the `dict` in the
     /// deserialized object graph.  This can be used to handle deserializing
     /// custom types.
@@ -41,7 +43,7 @@ mod queson {
     #[pyo3(signature = (json, *, object_hook = None, depth_limit = None))]
     fn loads<'py>(
         json: &Bound<'py, PyAny>,
-        object_hook: Option<&'py Bound<'py, PyFunction>>,
+        object_hook: Option<BorrowedCallable<'py, 'py>>,
         depth_limit: Option<NonZeroUsize>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let bytes = if let Ok(s) = json.cast::<PyString>() {
@@ -60,9 +62,9 @@ mod queson {
     /// Note that this function is currently a shim that reads the entire input
     /// into memory.  This may be changed later.
     ///
-    /// `object_hook` can be set to a function.  Whenever a JSON object has been
-    /// fully deserialized, this function will be called with the resulting
-    /// `dict` as its only parameter.  The return value of the function (which
+    /// `object_hook` can be set to a callable.  Whenever a JSON object has been
+    /// fully deserialized, this callable will be called with the resulting
+    /// `dict` as its only parameter.  The return value of the callable (which
     /// may be the `dict`) will be substituted for the `dict` in the
     /// deserialized object graph.  This can be used to handle deserializing
     /// custom types.
@@ -80,7 +82,7 @@ mod queson {
     #[pyo3(signature = (file, *, object_hook = None, depth_limit = None))]
     fn load<'py>(
         file: &Bound<'py, PyAny>,
-        object_hook: Option<&'py Bound<'py, PyFunction>>,
+        object_hook: Option<BorrowedCallable<'py, 'py>>,
         depth_limit: Option<NonZeroUsize>,
     ) -> PyResult<Bound<'py, PyAny>> {
         loads(
@@ -95,9 +97,9 @@ mod queson {
     /// This function accepts either `bytes` or `str`.  A `bytes` will be more
     /// efficient, as a `str` will be UTF-8 encoded first.
     ///
-    /// `object_hook` can be set to a function.  Whenever a JSON object has been
-    /// fully deserialized, this function will be called with the resulting
-    /// `dict` as its only parameter.  The return value of the function (which
+    /// `object_hook` can be set to a callable.  Whenever a JSON object has been
+    /// fully deserialized, this callable will be called with the resulting
+    /// `dict` as its only parameter.  The return value of the callable (which
     /// may be the `dict`) will be substituted for the `dict` in the
     /// deserialized object graph.  This can be used to handle deserializing
     /// custom types.
@@ -115,7 +117,7 @@ mod queson {
     #[pyo3(signature = (json, *, object_hook = None, depth_limit = None))]
     fn loadb<'py>(
         json: &Bound<'py, PyAny>,
-        object_hook: Option<&'py Bound<'py, PyFunction>>,
+        object_hook: Option<BorrowedCallable<'py, 'py>>,
         depth_limit: Option<NonZeroUsize>,
     ) -> PyResult<Bound<'py, PyAny>> {
         loads(json, object_hook, depth_limit)
@@ -145,9 +147,9 @@ mod queson {
     /// hook gets the opportunity to convert unsupported values to supported
     /// ones.
     ///
-    /// `object_hook` can be set to a function.  If provided, it will be called
+    /// `object_hook` can be set to a callable.  If provided, it will be called
     /// any time a value of an unsupported type is encountered, and will be
-    /// passed that value.  If the value returned by the function is of a
+    /// passed that value.  If the value returned by the callable is of a
     /// supported type then serialization will proceed using that value instead;
     /// otherwise, serialization will fail with a `ValueError`.
     ///
@@ -165,7 +167,7 @@ mod queson {
     #[pyo3(signature = (value, *, object_hook = None, check_circular = true))]
     fn dumps<'py>(
         value: Bound<'py, PyAny>,
-        object_hook: Option<&'py Bound<'py, PyFunction>>,
+        object_hook: Option<BorrowedCallable<'py, 'py>>,
         check_circular: bool,
     ) -> PyResult<Bound<'py, PyString>> {
         PyString::from_bytes(
@@ -198,9 +200,9 @@ mod queson {
     /// hook gets the opportunity to convert unsupported values to supported
     /// ones.
     ///
-    /// `object_hook` can be set to a function.  If provided, it will be called
+    /// `object_hook` can be set to a callable.  If provided, it will be called
     /// any time a value of an unsupported type is encountered, and will be
-    /// passed that value.  If the value returned by the function is of a
+    /// passed that value.  If the value returned by the callable is of a
     /// supported type then serialization will proceed using that value instead;
     /// otherwise, serialization will fail with a `ValueError`.
     ///
@@ -218,7 +220,7 @@ mod queson {
     #[pyo3(signature = (value, *, object_hook = None, check_circular = true))]
     fn dumpb<'py>(
         value: Bound<'py, PyAny>,
-        object_hook: Option<&'py Bound<'py, PyFunction>>,
+        object_hook: Option<BorrowedCallable<'py, 'py>>,
         check_circular: bool,
     ) -> PyResult<Bound<'py, PyBytes>> {
         Ok(PyBytes::new(
@@ -257,9 +259,9 @@ mod queson {
     /// hook gets the opportunity to convert unsupported values to supported
     /// ones.
     ///
-    /// `object_hook` can be set to a function.  If provided, it will be called
+    /// `object_hook` can be set to a callable.  If provided, it will be called
     /// any time a value of an unsupported type is encountered, and will be
-    /// passed that value.  If the value returned by the function is of a
+    /// passed that value.  If the value returned by the callable is of a
     /// supported type then serialization will proceed using that value instead;
     /// otherwise, serialization will fail with a `ValueError`.
     ///
@@ -278,7 +280,7 @@ mod queson {
     fn dump<'py>(
         value: Bound<'py, PyAny>,
         file: Bound<'py, PyAny>,
-        object_hook: Option<&'py Bound<'py, PyFunction>>,
+        object_hook: Option<BorrowedCallable<'py, 'py>>,
         check_circular: bool,
     ) -> PyResult<()> {
         let json = dumps(value, object_hook, check_circular)?;

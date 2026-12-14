@@ -1,12 +1,14 @@
 use std::{
     fmt::Display,
     iter::FusedIterator,
+    ops::Deref,
     panic::{AssertUnwindSafe, catch_unwind},
 };
 
 use pyo3::{
-    Bound, PyAny,
-    types::{PyDictMethods, iter::BoundDictIterator},
+    Borrowed, Bound, FromPyObject, PyAny, PyErr,
+    exceptions::PyTypeError,
+    types::{PyAnyMethods, PyDictMethods, iter::BoundDictIterator},
 };
 
 pub trait PyDictExt<'py> {
@@ -90,3 +92,30 @@ impl<'py> Iterator for SafeBoundDictIterator<'py> {
 }
 
 impl FusedIterator for SafeBoundDictIterator<'_> {}
+
+/// Wrapper around a borrowed `PyAny` that requires the contained object to be
+/// callable.
+#[derive(Clone, Copy)]
+pub struct BorrowedCallable<'a, 'py>(Borrowed<'a, 'py, PyAny>);
+
+impl<'a, 'py> FromPyObject<'a, 'py> for BorrowedCallable<'a, 'py> {
+    type Error = PyErr;
+
+    fn extract(obj: Borrowed<'a, 'py, PyAny>) -> Result<Self, Self::Error> {
+        if obj.is_callable() {
+            Ok(BorrowedCallable(obj))
+        } else {
+            Err(PyTypeError::new_err(
+                "object_hook must be None or a callable",
+            ))
+        }
+    }
+}
+
+impl<'a, 'py> Deref for BorrowedCallable<'a, 'py> {
+    type Target = Borrowed<'a, 'py, PyAny>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}

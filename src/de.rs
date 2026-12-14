@@ -4,10 +4,10 @@ use pyo3::{
     exceptions::PyValueError,
     ffi::PyLong_FromString,
     prelude::*,
-    types::{PyBool, PyDict, PyFloat, PyFunction, PyInt, PyList, PyNone, PyString},
+    types::{PyBool, PyDict, PyFloat, PyInt, PyList, PyNone, PyString},
 };
 
-use crate::{simd::str_find_special_byte, thunk_try};
+use crate::{ext::BorrowedCallable, simd::str_find_special_byte, thunk_try};
 
 type ThunkResult<D> = crate::thunk::ThunkResult<
     <D as Deserialization>::Any,
@@ -205,7 +205,7 @@ impl<'py, T> From<Bound<'py, T>> for BoundAny<'py> {
 /// Deserialization to Python values.
 struct PyDeserialization<'py> {
     python: Python<'py>,
-    object_hook: Option<&'py Bound<'py, PyFunction>>,
+    object_hook: Option<BorrowedCallable<'py, 'py>>,
 }
 
 impl<'py> Deserialization for PyDeserialization<'py> {
@@ -914,7 +914,7 @@ fn parse_json_with<D: Deserialization>(
 pub fn parse_json<'py>(
     python: Python<'py>,
     json: &[u8],
-    object_hook: Option<&'py Bound<'py, PyFunction>>,
+    object_hook: Option<BorrowedCallable<'py, 'py>>,
     depth_limit: Option<NonZeroUsize>,
 ) -> PyResult<Bound<'py, PyAny>> {
     match parse_json_with(

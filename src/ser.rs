@@ -5,13 +5,13 @@ use pyo3::{
     ffi::PyLong_Type,
     prelude::*,
     types::{
-        PyBool, PyBytes, PyDict, PyFloat, PyFunction, PyInt, PyList, PyString, PyTuple, PyType,
+        PyBool, PyBytes, PyDict, PyFloat, PyInt, PyList, PyString, PyTuple, PyType,
         iter::{BoundListIterator, BoundTupleIterator},
     },
 };
 
 use crate::{
-    ext::{PyDictExt, SafeBoundDictIterator},
+    ext::{BorrowedCallable, PyDictExt, SafeBoundDictIterator},
     simd::str_find_special_byte,
     thunk_try,
 };
@@ -187,7 +187,7 @@ impl AddressStack {
 /// Serialization state.
 struct State<'py> {
     buffer: Vec<u8>,
-    object_hook: Option<&'py Bound<'py, PyFunction>>,
+    object_hook: Option<BorrowedCallable<'py, 'py>>,
     object_stack: Option<AddressStack>,
 }
 
@@ -627,7 +627,7 @@ fn continue_dict_to_json<'py>(
 /// Serialize the given value as JSON.
 pub fn into_json<'py>(
     value: Bound<'py, PyAny>,
-    object_hook: Option<&'py Bound<'py, PyFunction>>,
+    object_hook: Option<BorrowedCallable<'py, 'py>>,
     check_circular: bool,
 ) -> PyResult<Vec<u8>> {
     let mut state = State {
