@@ -6,10 +6,6 @@ readme = "README.md"
 license = "MIT"
 repository = "https://github.com/cdhowie/queson"
 
-[features]
-default = ["pymem-alloc"]
-pymem-alloc = []
-
 [profile.release]
 debug = false
 opt-level = 3
