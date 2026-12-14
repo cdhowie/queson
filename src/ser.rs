@@ -1,4 +1,4 @@
-use std::num::NonZeroUsize;
+use std::{collections::HashSet, num::NonZeroUsize};
 
 use pyo3::{
     exceptions::{PyRuntimeError, PyValueError},
@@ -109,25 +109,84 @@ impl Fragment {
     }
 }
 
+/// Stack of addresses.
+///
+/// To make checks cheaper on deeply-nested structures, a HashSet is created
+/// above a certain number of entries.  This makes lookup cheaper in that case,
+/// without paying the hashing cost for shallow structures.
+#[derive(Default)]
+struct AddressStack {
+    stack: Vec<usize>,
+    set: Option<HashSet<usize>>,
+}
+
+impl AddressStack {
+    /// Pushes an address onto the stack, if the stack does not already contain
+    /// it.
+    ///
+    /// Returns `true` if the address was added or `false` if the stack contains
+    /// it.
+    pub fn push(&mut self, addr: usize) -> bool {
+        // Threshold determined by benchmarks.  It's the point at which the set
+        // lookup becomes faster than a linear search of the vec.
+        const SET_THRESHOLD: usize = 512;
+
+        let exists = match &mut self.set {
+            Some(set) => set.contains(&addr),
+            None => self.stack.contains(&addr),
+        };
+
+        if exists {
+            return false;
+        }
+
+        self.stack.push(addr);
+
+        if self.set.is_none() && self.stack.len() == SET_THRESHOLD {
+            self.set = Some(self.stack.iter().copied().collect());
+        } else if let Some(set) = &mut self.set {
+            let added = set.insert(addr);
+
+            debug_assert!(added, "pushed address already present in set");
+        }
+
+        true
+    }
+
+    /// Pops the address at the top of the stack.
+    ///
+    /// # Panics
+    ///
+    /// Will panic if the stack is empty.
+    pub fn pop(&mut self) {
+        let addr = self
+            .stack
+            .pop()
+            .expect("pop() called on empty AddressStack");
+
+        if let Some(set) = &mut self.set {
+            let removed = set.remove(&addr);
+
+            debug_assert!(removed, "popped address not present in set");
+        }
+    }
+}
+
 /// Serialization state.
 struct State<'py> {
     buffer: Vec<u8>,
     object_hook: Option<&'py Bound<'py, PyFunction>>,
-    object_stack: Option<Vec<usize>>,
+    object_stack: Option<AddressStack>,
 }
 
 impl<'py> State<'py> {
     /// Records that the given object has been seen, returning an error if it
     /// was previously seen.
     fn push_object<T>(&mut self, object: &Bound<'py, T>) -> PyResult<()> {
-        if let Some(stack) = &mut self.object_stack {
-            let addr = object.as_ptr().addr();
-
-            if stack.contains(&addr) {
-                return Err(PyErr::new::<PyValueError, _>("cycle detected"));
-            }
-
-            stack.push(addr);
+        if let Some(stack) = &mut self.object_stack
+            && !stack.push(object.as_ptr().addr())
+        {
+            return Err(PyErr::new::<PyValueError, _>("cycle detected"));
         }
 
         Ok(())
@@ -562,7 +621,7 @@ pub fn into_json<'py>(
     let mut state = State {
         buffer: vec![],
         object_hook,
-        object_stack: check_circular.then(Vec::new),
+        object_stack: check_circular.then(Default::default),
     };
 
     let mut stack = vec![];
