@@ -12,12 +12,12 @@ Goals:
 * [x] Only Rust code.
 * [x] Transparent support for arbitrary-precision integers, without encoding
   them as strings.
-* [x] During encoding and decoding, support for a custom "object hook" function.
+* [x] During encoding and decoding, support for a custom "object hook" callable.
     * When encoding, the object hook is called on any value that is unsupported
       by the encoder.  If the hook returns a value that is supported, encoding
       proceeds with that value instead.
     * When decoding, the object hook is called with each produced `dict` value.
-      The value returned by the function takes the place of the `dict` in the
+      The value returned by the callable takes the place of the `dict` in the
       decoded object graph.
 * [x] During encoding, support for "fragment" values, which represent
   already-JSON-encoded strings that should be dumped verbatim in the output.
@@ -30,31 +30,31 @@ repository.  The documents tested are real-world messages collected from the
 
 Benchmark environment:
 
-* Debian Trixie (Linux kernel 6.19.6)
+* Debian Forky (Linux kernel 7.3.6)
 * AMD Ryzen 9 3900X with 32GB RAM
 * Python 3.11.11
-    * orjson 3.9.5
+    * orjson 3.13.0
 
-| Benchmark                | json    | queson                | orjson                 |
-|--------------------------|--------:|----------------------:|-----------------------:|
-| jsonmsg-1.json load      | 176 us  | 81.8 us: 2.15x faster | 52.1 us: 3.37x faster  |
-| jsonmsg-1.json dump      | 208 us  | 33.7 us: 6.19x faster | 20.7 us: 10.05x faster |
-| jsonmsg-23.json load     | 2.29 ms | 1.52 ms: 1.51x faster | 765 us: 3.00x faster   |
-| jsonmsg-23.json dump     | 2.67 ms | 434 us: 6.16x faster  | 232 us: 11.51x faster  |
-| jsonmsg-5.json load      | 880 us  | 813 us: 1.08x faster  | 509 us: 1.73x faster   |
-| jsonmsg-5.json dump      | 1.24 ms | 290 us: 4.28x faster  | 220 us: 5.65x faster   |
-| jsonmsg-7.json load      | 659 us  | 507 us: 1.30x faster  | 292 us: 2.26x faster   |
-| jsonmsg-7.json dump      | 854 us  | 142 us: 6.03x faster  | 71.8 us: 11.90x faster |
-| oops-all-ints.json load  | 172 us  | 66.4 us: 2.60x faster | 39.6 us: 4.36x faster  |
-| oops-all-ints.json dump  | 200 us  | 33.1 us: 6.06x faster | 21.3 us: 9.42x faster  |
-| oops-all-uints.json load | 169 us  | 73.5 us: 2.29x faster | 44.0 us: 3.83x faster  |
-| oops-all-uints.json dump | 202 us  | 31.8 us: 6.36x faster | 19.9 us: 10.19x faster |
-| Geometric mean           | (ref)   | 3.17x faster          | 5.30x faster           |
+| Benchmark                  | json    | queson                | orjson                 |
+|----------------------------|--------:|----------------------:|-----------------------:|
+| jsonmsg-1.json dump        | 209 us  | 37.7 us: 5.54x faster | 10.6 us: 19.74x faster |
+| jsonmsg-1.json load        | 177 us  | 76.2 us: 2.33x faster | 52.0 us: 3.41x faster  |
+| jsonmsg-23.json dump       | 2.65 ms | 521 us: 5.08x faster  | 167 us: 15.87x faster  |
+| jsonmsg-23.json load       | 2.29 ms | 1.49 ms: 1.53x faster | 775 us: 2.95x faster   |
+| jsonmsg-5.json dump        | 1.23 ms | 508 us: 2.43x faster  | 130 us: 9.46x faster   |
+| jsonmsg-5.json load        | 870 us  | 848 us: 1.03x faster  | 462 us: 1.88x faster   |
+| jsonmsg-7.json dump        | 855 us  | 181 us: 4.74x faster  | 50.6 us: 16.92x faster |
+| jsonmsg-7.json load        | 666 us  | 520 us: 1.28x faster  | 283 us: 2.35x faster   |
+| oops-all-ints.json dump    | 196 us  | 37.1 us: 5.28x faster | 10.6 us: 18.53x faster |
+| oops-all-ints.json load    | 175 us  | 59.9 us: 2.92x faster | 38.8 us: 4.51x faster  |
+| oops-all-strings.json dump | 1.16 ms | 317 us: 3.66x faster  | 85.7 us: 13.56x faster |
+| oops-all-strings.json load | 790 us  | 737 us: 1.07x faster  | 415 us: 1.90x faster   |
+| oops-all-uints.json dump   | 200 us  | 36.1 us: 5.54x faster | 9.92 us: 20.15x faster |
+| oops-all-uints.json load   | 167 us  | 66.2 us: 2.53x faster | 44.5 us: 3.76x faster  |
+| Geometric mean             | (ref)   | 2.73x faster          | 6.70x faster           |
 
-
-Running the same benchmarks but monitoring memory usage concludes that `queson`
-has a 2% higher RSS peak than `json`, and `orjson` has a 13% higher RSS peak
-than `json`.
+Measured by peak RSS over these same benchmarks, `queson` uses 4% more memory
+than `json`, and `orjson` 7% more.
 
 # Differences from Python's `json` module
 
@@ -80,3 +80,10 @@ This list may not be exhaustive.
 Passes the following test suites:
 
 * https://github.com/nst/JSONTestSuite
+
+# Fuzzing
+
+The library has been fuzzed for multiple days, which turned up one behavioral
+bug early in development (fixed in commit
+f434e028af7dd8627944a84c8c17fc266c9af17b).  The fuzzing corpus currently
+consists of over 28,000 cases.
